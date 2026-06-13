@@ -1,0 +1,10 @@
+# Cache de importação do Godot 4
+.godot/
+
+# Exports
+export.cfg
+export_presets.cfg
+
+# Sistema
+.DS_Store
+Thumbs.db
