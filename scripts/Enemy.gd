@@ -36,6 +36,8 @@ func _setup_stats() -> void:
 	pass
 
 func _build_visuals() -> void:
+	collision_layer = 1
+	collision_mask = 1     # colide só com o chão; atravessa paredes (não trava na floresta)
 	var s := 1.0
 
 	var col := CollisionShape3D.new()
@@ -85,6 +87,12 @@ func _physics_process(delta: float) -> void:
 	var dist := to_t.length()
 	var dir := to_t.normalized() if dist > 0.001 else Vector3.ZERO
 
+	# Salvaguarda contra soft-lock: só teleporta se ficar MUITO longe (perdido).
+	# Como os inimigos atravessam as paredes, não ficam mais presos na floresta.
+	if dist > 45.0:
+		_warp_near_target()
+		return
+
 	if dist > attack_range:
 		velocity.x = dir.x * move_speed
 		velocity.z = dir.z * move_speed
@@ -104,6 +112,14 @@ func _apply_gravity(delta: float) -> void:
 		velocity.y -= GRAVITY * delta
 	else:
 		velocity.y = 0.0
+
+func _warp_near_target() -> void:
+	if not is_instance_valid(target):
+		return
+	var a := randf() * TAU
+	var d := randf_range(5.0, 8.0)
+	global_position = target.global_position + Vector3(cos(a) * d, 0.2, sin(a) * d)
+	velocity = Vector3.ZERO
 
 func _try_attack() -> void:
 	if _attack_timer > 0.0:

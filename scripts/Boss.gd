@@ -34,6 +34,8 @@ func _setup_stats() -> void:
 	_base_color = Color(0.9, 0.12, 0.12)   # vermelho vivo
 
 func _build_visuals() -> void:
+	collision_layer = 1
+	collision_mask = 1 | 2   # respeita as paredes: a investida para na borda da arena
 	# Colisão: cápsula grande do T-rex.
 	var col := CollisionShape3D.new()
 	var shape := CapsuleShape3D.new()

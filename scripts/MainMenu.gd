@@ -19,11 +19,28 @@ func _ready() -> void:
 		for slot in CustomizationData.accessory_slots():
 			GameState.accessory_choices[slot["id"]] = 0
 
-	var bg := ColorRect.new()
-	bg.color = Color(0.07, 0.08, 0.12)
-	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
-	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(bg)
+	# Base escura (fallback) + imagem de fundo + escurecedor para legibilidade.
+	var base := ColorRect.new()
+	base.color = Color(0.05, 0.05, 0.08)
+	base.set_anchors_preset(Control.PRESET_FULL_RECT)
+	base.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(base)
+
+	var bg_tex: Texture2D = load("res://menu_inicial_background.png")
+	if bg_tex:
+		var bg := TextureRect.new()
+		bg.texture = bg_tex
+		bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+		bg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		bg.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+		bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		add_child(bg)
+
+	var scrim := ColorRect.new()
+	scrim.color = Color(0, 0, 0, 0.42)   # escurece um pouco para o texto/cards ficarem legíveis
+	scrim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	scrim.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(scrim)
 
 	var margin := MarginContainer.new()
 	margin.set_anchors_preset(Control.PRESET_FULL_RECT)

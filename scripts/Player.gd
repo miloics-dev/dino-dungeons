@@ -46,6 +46,8 @@ func _ready() -> void:
 	_apply_customization()
 
 func _build_visuals() -> void:
+	collision_layer = 1
+	collision_mask = 1 | 2   # colide com o chão (camada 1) e as paredes (camada 2)
 	# Colisão em cápsula
 	var col := CollisionShape3D.new()
 	var shape := CapsuleShape3D.new()

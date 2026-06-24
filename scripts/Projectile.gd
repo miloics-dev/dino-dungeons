@@ -21,6 +21,7 @@ static func create(pos: Vector3, vel: Vector3, dmg: float, color: Color) -> Proj
 
 func _ready() -> void:
 	position = _pending_pos
+	collision_mask = 1 | 2   # detecta inimigos (camada 1) e paredes (camada 2)
 
 	var mesh := MeshInstance3D.new()
 	var sm := SphereMesh.new()

@@ -95,14 +95,14 @@ func _build_environment() -> void:
 	var we := WorldEnvironment.new()
 	var env := Environment.new()
 	env.background_mode = Environment.BG_COLOR
-	env.background_color = Color(0.07, 0.15, 0.13)
+	env.background_color = Color(0.12, 0.15, 0.16)
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color(0.45, 0.6, 0.5)
-	env.ambient_light_energy = 1.1
+	env.ambient_light_color = Color(0.62, 0.6, 0.54)   # neutro levemente quente (verde mais "folha")
+	env.ambient_light_energy = 1.0
 
 	env.fog_enabled = true
-	env.fog_light_color = Color(0.32, 0.5, 0.42)
-	env.fog_density = 0.014
+	env.fog_light_color = Color(0.62, 0.68, 0.64)       # névoa clara, quase neutra
+	env.fog_density = 0.008
 
 	env.glow_enabled = true
 	env.glow_intensity = 0.6
@@ -129,8 +129,8 @@ func _build_environment() -> void:
 
 	var fill := DirectionalLight3D.new()
 	fill.rotation_degrees = Vector3(-30, 130, 0)
-	fill.light_color = Color(0.5, 0.7, 0.85)
-	fill.light_energy = 0.4
+	fill.light_color = Color(0.72, 0.7, 0.62)
+	fill.light_energy = 0.35
 	add_child(fill)
 
 	# --- Raiz do cenário: -Z local aponta para "cima na tela" (rumo ao fim) ---
@@ -152,6 +152,7 @@ func _build_environment() -> void:
 	_build_ground()
 	_build_path()
 	_build_forest()
+	_build_corridor_collision()
 	_build_arena()
 	_build_arena_ring()
 	_build_cage()
@@ -192,10 +193,7 @@ func _build_ground() -> void:
 	var pm := PlaneMesh.new()
 	pm.size = Vector2(70.0, len_z)
 	mesh.mesh = pm
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color(0.26, 0.6, 0.2)
-	mat.roughness = 1.0
-	mesh.material_override = mat
+	mesh.material_override = _grass_material()
 	mesh.position = Vector3(0, 0, center_z)
 	body.add_child(mesh)
 
@@ -205,6 +203,26 @@ func _build_ground() -> void:
 	col.shape = shape
 	col.position = Vector3(0, -0.2, center_z)
 	body.add_child(col)
+
+# Grama procedural: ruído mapeado num gradiente de verdes (quebra o "chão chapado").
+func _grass_material() -> StandardMaterial3D:
+	var grad := Gradient.new()
+	grad.set_color(0, Color(0.24, 0.38, 0.17))
+	grad.set_color(1, Color(0.52, 0.68, 0.32))
+	grad.add_point(0.5, Color(0.4, 0.56, 0.26))
+	var ntex := NoiseTexture2D.new()
+	ntex.width = 512
+	ntex.height = 512
+	ntex.seamless = true
+	ntex.color_ramp = grad
+	var noise := FastNoiseLite.new()
+	noise.frequency = 0.03
+	ntex.noise = noise
+	var mat := StandardMaterial3D.new()
+	mat.albedo_texture = ntex
+	mat.uv1_scale = Vector3(26, 26, 1)
+	mat.roughness = 1.0
+	return mat
 
 func _build_path() -> void:
 	# Trilha de terra batida seguindo a curva do caminho.
@@ -230,6 +248,8 @@ func _build_forest() -> void:
 		for side in [-1.0, 1.0]:
 			if randf() < 0.5:
 				_make_bush(Vector3(cx + side * randf_range(PATH_HALF_WIDTH + 0.2, PATH_HALF_WIDTH + 1.6), 0, z + randf_range(-1, 1)))
+			if randf() < 0.12:
+				_make_rock(Vector3(cx + side * randf_range(PATH_HALF_WIDTH + 1.5, PATH_HALF_WIDTH + 6.0), 0, z + randf_range(-1.5, 1.5)))
 			for r in 4:
 				if randf() > 0.72:
 					continue
@@ -331,6 +351,8 @@ func _build_cage() -> void:
 func _build_boundary() -> void:
 	var back := StaticBody3D.new()
 	back.position = Vector3(0, 1.5, PATH_START_Z + 3.0)
+	back.collision_layer = 2
+	back.collision_mask = 0
 	_level.add_child(back)
 	var col := CollisionShape3D.new()
 	var shape := BoxShape3D.new()
@@ -341,6 +363,8 @@ func _build_boundary() -> void:
 func _collider_post(pos: Vector3) -> void:
 	var body := StaticBody3D.new()
 	body.position = pos
+	body.collision_layer = 2     # camada "paredes": só o herói colide (inimigos atravessam)
+	body.collision_mask = 0
 	_level.add_child(body)
 	var col := CollisionShape3D.new()
 	var shape := BoxShape3D.new()
@@ -348,69 +372,65 @@ func _collider_post(pos: Vector3) -> void:
 	col.shape = shape
 	body.add_child(col)
 
+# Muro invisível CONTÍNUO dos dois lados do caminho sinuoso (sem vãos).
+func _build_corridor_collision() -> void:
+	var z := PATH_START_Z + 4.0
+	while z > PATH_ARENA_Z + ARENA_RADIUS:
+		var cx := _path_x(z)
+		_collider_post(Vector3(cx - (PATH_HALF_WIDTH + 1.0), 1.5, z))
+		_collider_post(Vector3(cx + (PATH_HALF_WIDTH + 1.0), 1.5, z))
+		z -= 2.2
+
 # ---------------------------------------------------------------------------
-# Espécies de árvore. with_collider = base sólida ("parede" da floresta).
-func _make_tree(pos: Vector3, with_collider := true) -> void:
-	var root: Node3D
-	if with_collider:
-		var body := StaticBody3D.new()
-		var col := CollisionShape3D.new()
-		var cshape := BoxShape3D.new()
-		cshape.size = Vector3(1.6, 3.0, 1.6)
-		col.shape = cshape
-		col.position.y = 1.5
-		body.add_child(col)
-		root = body
-	else:
-		root = Node3D.new()
-	root.position = pos
-	root.rotation.y = randf() * TAU
-	_level.add_child(root)
+# Vegetação: modelos do Kenney Nature Kit (CC0). A colisão de caixa segue
+# definindo as "paredes" do caminho; o modelo entra só como visual.
+const NATURE := "res://assets/nature/"
+const TREE_MODELS := [
+	"tree_default.glb", "tree_oak.glb", "tree_detailed.glb", "tree_fat.glb",
+	"tree_tall.glb", "tree_thin.glb", "tree_plateau.glb",
+	"tree_pineTallA.glb", "tree_pineTallB.glb", "tree_pineTallC.glb",
+	"tree_pineRoundA.glb", "tree_pineRoundB.glb", "tree_pineDefaultA.glb",
+	"tree_palmTall.glb", "tree_palmDetailedTall.glb",
+]
+const BUSH_MODELS := [
+	"plant_bush.glb", "plant_bushDetailed.glb", "plant_bushLarge.glb", "plant_bushSmall.glb",
+	"grass_large.glb", "grass_leafsLarge.glb", "flower_redA.glb", "flower_yellowA.glb",
+	"flower_purpleA.glb", "mushroom_redGroup.glb",
+]
+const ROCK_MODELS := [
+	"rock_largeA.glb", "rock_largeB.glb", "rock_largeC.glb", "rock_tallA.glb",
+	"rock_tallC.glb", "stone_largeA.glb", "stone_largeC.glb",
+]
 
-	var leaf: StandardMaterial3D = _leaf_mats[randi() % _leaf_mats.size()]
-	match randi() % 3:
-		0:
-			_tree_conifer(root, leaf)   # alta (conífera)
-		1:
-			_tree_broadleaf(root, leaf) # média (frondosa)
-		_:
-			_tree_cycad(root, leaf)     # jurássica (cicadácea)
+func _spawn_model(parent: Node3D, file: String, scale_min: float, scale_max: float) -> void:
+	var ps: PackedScene = load(NATURE + file)
+	if ps == null:
+		return
+	var m: Node3D = ps.instantiate()
+	m.scale = Vector3.ONE * randf_range(scale_min, scale_max)
+	parent.add_child(m)
 
-func _tree_conifer(parent: Node3D, leaf: StandardMaterial3D) -> void:
-	var h := randf_range(4.0, 7.0)
-	parent.add_child(_box(Vector3(0.5, h, 0.5), Vector3(0, h * 0.5, 0), _trunk_mat))
-	var base_y := h * 0.55
-	for i in 4:
-		var f := float(i) / 3.0
-		var w := lerpf(3.2, 0.8, f)
-		parent.add_child(_box(Vector3(w, h * 0.25, w), Vector3(0, base_y + f * h * 0.7, 0), leaf))
-
-func _tree_broadleaf(parent: Node3D, leaf: StandardMaterial3D) -> void:
-	var h := randf_range(2.5, 4.5)
-	parent.add_child(_box(Vector3(0.6, h, 0.6), Vector3(0, h * 0.5, 0), _trunk_mat))
-	var cw := randf_range(2.4, 3.4)
-	parent.add_child(_box(Vector3(cw, cw * 0.7, cw), Vector3(0, h + cw * 0.25, 0), leaf))
-	parent.add_child(_box(Vector3(cw * 0.65, cw * 0.6, cw * 0.65),
-		Vector3(randf_range(-0.4, 0.4), h + cw * 0.7, randf_range(-0.4, 0.4)), leaf))
-
-func _tree_cycad(parent: Node3D, leaf: StandardMaterial3D) -> void:
-	var h := randf_range(3.5, 6.0)
-	parent.add_child(_box(Vector3(0.45, h, 0.45), Vector3(0, h * 0.5, 0), _trunk_mat))
-	for i in 6:
-		var frond := _box(Vector3(0.35, 0.18, 2.6), Vector3(0, h + 0.1, 0), leaf)
-		frond.rotation = Vector3(deg_to_rad(15.0), TAU * float(i) / 6.0, 0)
-		parent.add_child(frond)
-
-func _make_bush(pos: Vector3) -> void:
-	var leaf: StandardMaterial3D = _leaf_mats[randi() % _leaf_mats.size()]
+func _make_tree(pos: Vector3, _with_collider := true) -> void:
+	# Árvores são só visuais; a contenção do caminho é o muro contínuo invisível.
 	var root := Node3D.new()
 	root.position = pos
 	root.rotation.y = randf() * TAU
 	_level.add_child(root)
-	for _i in 2 + randi() % 2:
-		var s := randf_range(0.7, 1.3)
-		root.add_child(_box(Vector3(s, s * 0.8, s),
-			Vector3(randf_range(-0.5, 0.5), s * 0.4, randf_range(-0.5, 0.5)), leaf))
+	_spawn_model(root, TREE_MODELS[randi() % TREE_MODELS.size()], 3.5, 4.5)
+
+func _make_rock(pos: Vector3) -> void:
+	var root := Node3D.new()
+	root.position = pos
+	root.rotation.y = randf() * TAU
+	_level.add_child(root)
+	_spawn_model(root, ROCK_MODELS[randi() % ROCK_MODELS.size()], 2.5, 4.0)
+
+func _make_bush(pos: Vector3) -> void:
+	var root := Node3D.new()
+	root.position = pos
+	root.rotation.y = randf() * TAU
+	_level.add_child(root)
+	_spawn_model(root, BUSH_MODELS[randi() % BUSH_MODELS.size()], 4.0, 6.5)
 
 func _make_glow_plant(pos: Vector3) -> void:
 	var root := Node3D.new()
@@ -629,6 +649,7 @@ func _run_selftest() -> void:
 	await _selftest_bite_los()
 	_selftest_roll_iframes()
 	await _selftest_mage_teleport()
+	await _selftest_enemy_leash()
 	# Horda
 	_start_horde()
 	await get_tree().process_frame
@@ -729,3 +750,19 @@ func _selftest_mage_teleport() -> void:
 	player._roll_cooldown = 0.0
 	await get_tree().physics_frame
 	print("[SELFTEST] OK: teleporte do mago (move + i-frames)")
+
+# Regressão: inimigo longe demais é trazido para perto (anti-trava / anti soft-lock).
+func _selftest_enemy_leash() -> void:
+	var e := Enemy.new()
+	e.target = player
+	add_child(e)
+	player.global_position = _level.to_global(_arena_local)
+	e.global_position = player.global_position + Vector3(52, 0.2, 0)
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	assert(e.global_position.distance_to(player.global_position) < 30.0,
+		"inimigo muito distante deveria ser teletransportado para perto")
+	e.queue_free()
+	player.global_position = _level.to_global(Vector3(0, 0.1, PATH_START_Z))
+	await get_tree().physics_frame
+	print("[SELFTEST] OK: anti-trava do inimigo (leash)")
