@@ -78,3 +78,7 @@ dino_dungeons/
 - Tela de seleção de classe no início.
 - Mira com o mouse para as classes à distância.
 - Co-op local/online.
+
+## Licença
+
+Todos os direitos reservados. O código e a arte estão disponíveis publicamente apenas para consulta; nenhuma permissão de uso, cópia, modificação ou distribuição é concedida. Os assets da pasta `assets/nature/` são do Nature Kit da [Kenney](https://www.kenney.nl) e seguem a licença CC0 deles. Veja [LICENSE](LICENSE).
